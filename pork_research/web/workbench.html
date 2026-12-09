@@ -1,0 +1,36 @@
+<section class="workbench" id="comparison-workbench">
+<h2>自选曲线与偏移相关性实验台</h2>
+<p>下方分类图始终一图一条曲线。只有在这里主动勾选后才叠加，最多4条，保留原始数值。每条曲线有独立X/Y轴和日期范围；移动不写回数据库。</p>
+<div id="curve-picker" class="picker-grid"></div>
+<div class="toolbar"><button id="reset-axes" type="button">重置偏移与所有轴范围</button><button id="download-shifted" type="button">下载选中曲线与移动日期</button></div>
+<div id="axis-controls" class="axis-controls"></div>
+<p class="hint">offset单位：自然日；正数向右、负数向左。移动后日期=原始日期+offset。留空轴范围表示自动；各X轴默认采用共同显示范围，但可逐条独立调整。图中手动轴范围不参与统计搜索。</p>
+<div id="comparison-message" role="status" aria-live="polite"></div>
+<h3>自选原值 · 独立X/Y轴</h3>
+<div class="comparison-scroll"><div id="comparison-chart" class="comparison-chart"></div></div>
+<h3>两两偏移搜索 · Pearson相关系数</h3>
+<p>在已选曲线中指定参考A和移动B。搜索 corr(A(t), B(t−offset))，只匹配移动后同日真实观测，不插值、不前填。多条曲线的搜索是两两进行，不是联合最优化。</p>
+<div class="toolbar">
+<label>参考曲线 A<select id="reference-series"></select></label>
+<label>移动曲线 B<select id="target-series"></select></label>
+<label>分析数据<select id="analysis-transform"><option value="difference">相邻观测差分（建议）</option><option value="level">原值（注意趋势伪相关）</option><option value="pct_change">相邻观测变化率 %</option></select></label>
+</div>
+<div class="toolbar">
+<label>最小offset<input id="lag-min" type="number" value="-365" min="-3650" max="3650" step="1"></label>
+<label>最大offset<input id="lag-max" type="number" value="365" min="-3650" max="3650" step="1"></label>
+<label>搜索步长（天）<input id="lag-step" type="number" value="1" min="1" step="1"></label>
+<label>最少重叠样本<input id="min-pairs" type="number" value="30" min="3" step="1"></label>
+<label>分析起始日（A日期）<input id="analysis-start" type="date"></label>
+<label>分析截止日（A日期）<input id="analysis-end" type="date"></label>
+</div>
+<div class="toolbar">
+<label>应用目标<select id="lag-objective"><option value="maximum">最大r（最强正向）</option><option value="minimum">最小r（最强负向）</option><option value="absolute">最大|r|（最强相关）</option></select></label>
+<button id="search-lag" type="button">搜索offset</button>
+<button id="apply-lag" type="button" disabled>应用所选最优offset到B</button>
+<button id="download-lags" type="button" disabled>下载全部搜索结果</button>
+</div>
+<div id="lag-summary" class="analysis-status" role="status" aria-live="polite">请选择至少两条曲线后搜索。常数序列或样本不足不会给出相关系数。</div>
+<div id="lag-profile" class="lag-profile"></div>
+<p class="hint">差分/变化率仅用于统计，不改变上图原值；按各自相邻观测计算，频率不一致时不是同期限收益。分析窗口限制配对的A日期，差分可使用窗口前一条已有观测。不默认重采样，周频/日频只取同日交集。每个offset的样本数可能不同；最低样本门槛不等于统计显著。最小r指最强负相关，不是最接近0。</p>
+<p class="hint">多重偏移搜索、趋势、季节性、自相关和事后修订都可能制造伪相关。历史样本内最优不是因果、领先指标或可交易收益；移动也可能造成前视偏差。建议在独立时段复核。应用结果按“B偏移=A当前偏移+最优offset”设置，并清空全部X轴手动范围以对齐显示；搜索不使用当前手动偏移。</p>
+</section>

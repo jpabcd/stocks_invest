@@ -1,0 +1,4 @@
+akshare==1.20.76
+pandas>=2.2,<4
+plotly>=6,<7
+pytest>=8,<10

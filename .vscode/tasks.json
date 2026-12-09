@@ -1,0 +1,30 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "猪周期：采集并生成报告",
+      "type": "process",
+      "command": "D:/codes/code_judge/.venv/Scripts/python.exe",
+      "args": ["-m", "pork_research", "--open"],
+      "options": {"cwd": "${workspaceFolder}", "env": {"PYTHONUTF8": "1"}},
+      "problemMatcher": []
+    },
+    {
+      "label": "猪周期：离线报告",
+      "type": "process",
+      "command": "D:/codes/code_judge/.venv/Scripts/python.exe",
+      "args": ["-m", "pork_research", "--offline", "--open"],
+      "options": {"cwd": "${workspaceFolder}", "env": {"PYTHONUTF8": "1"}},
+      "problemMatcher": []
+    },
+    {
+      "label": "猪周期：单元测试",
+      "type": "process",
+      "command": "D:/codes/code_judge/.venv/Scripts/python.exe",
+      "args": ["-m", "pytest", "-q"],
+      "options": {"cwd": "${workspaceFolder}", "env": {"PYTHONUTF8": "1"}},
+      "problemMatcher": [],
+      "group": "test"
+    }
+  ]
+}

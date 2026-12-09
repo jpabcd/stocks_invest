@@ -1,0 +1,13 @@
+.workbench{margin:28px 0;padding:24px;background:#101b2e;border:1px solid #29415b;border-radius:16px}
+.workbench h2{margin-top:0}.workbench h3{margin:24px 0 12px}.workbench p{margin:8px 0}
+.picker-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.picker-group{padding:14px;background:#091220;border-radius:10px}
+.curve-option{display:flex;align-items:flex-start;gap:8px;padding:7px;line-height:1.6;cursor:pointer}.curve-option:has(input:disabled){opacity:.5}
+.workbench input,.workbench select,.workbench button{border:1px solid #38516f;border-radius:6px;padding:8px;background:#0b1525;color:#e8effb;font:inherit}
+.workbench input[type=checkbox]{accent-color:#20d7b5;margin-top:5px}.workbench button{cursor:pointer;background:#183247}.workbench button:hover{border-color:#20d7b5}
+.workbench button:disabled{opacity:.45;cursor:not-allowed}.toolbar{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin:15px 0}.toolbar label{display:grid;gap:6px;color:#b9c9dd}
+.toolbar input[type=number]{width:105px}.toolbar select{max-width:330px}.axis-controls{overflow:auto}.axis-controls table{min-width:1050px}
+.axis-controls td{min-width:100px;padding:8px}.axis-controls td:first-child{min-width:235px;max-width:300px}.axis-controls input{width:125px}.axis-controls input[type=date]{width:155px}
+.analysis-status{white-space:pre-line;line-height:1.9;padding:14px;border:1px solid #29415b;border-radius:8px;color:#d9e8fc;margin:14px 0}
+.workbench .hint{color:#ffca73;font-size:13px}.comparison-scroll{overflow:auto}.comparison-chart{min-width:780px}.lag-profile{min-height:320px}
+.group-heading{margin-top:36px;border-top:1px solid #25334b;padding-top:20px}.series-meta{padding:0 20px;font-size:12px}
+@media(max-width:800px){.picker-grid{grid-template-columns:1fr}.workbench{padding:14px}.toolbar select{max-width:270px}}
