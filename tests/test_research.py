@@ -13,6 +13,7 @@ from pork_research.cli import main
 from pork_research.pipeline import collect_job, run
 from pork_research.providers import extract, fetch
 from pork_research.storage import Store
+from pork_research.reporting import generate_report
 from pork_research.validation import coverage, normalize
 from pork_research.visualization import line_figure, multi_axis_figure, render
 
@@ -182,7 +183,7 @@ def test_offline_never_calls_network_and_renders_missing(tmp_path):
     assert not (cfg["data_dir"] / "raw").exists()
 
 
-def test_render_exports_raw_prices_and_removes_obsolete_normalized_file(tmp_path):
+def test_reporting_exports_raw_prices_and_removes_obsolete_normalized_file(tmp_path):
     cfg = config(tmp_path)
     _, rows, manifest = run(cfg, "2010-01-01", "2026-12-09", offline=True)
     output = cfg["report_dir"] / "dashboard.html"
@@ -190,7 +191,7 @@ def test_render_exports_raw_prices_and_removes_obsolete_normalized_file(tmp_path
     obsolete.write_text("old", encoding="utf-8")
     frames = {"livestock": frame(["2026-12-07"], [2500]),
               "csi300": frame(["2026-12-08"], [4000])}
-    render(frames, rows, manifest, output)
+    generate_report(frames, rows, manifest, output)
     exported = pd.read_csv(output.parent / "raw_prices.csv", index_col="date")
     assert exported.loc["2026-12-07", "livestock"] == 2500
     assert pd.isna(exported.loc["2026-12-07", "csi300"])

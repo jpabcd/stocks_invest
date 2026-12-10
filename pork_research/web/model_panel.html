@@ -1,0 +1,68 @@
+<section id="dca-panel" class="dca" aria-labelledby="dca-heading">
+  <div class="dca-title"><div><span class="dca-eyebrow">ALLOCATION LAB / 研究预览</span><h2 id="dca-heading">定投模型工作台</h2></div><span class="dca-badge">本机运行 · 不自动交易</span></div>
+  <p>申万养殖业 801017 为研究目标。你选择参考数据，主策略直接搜索定投账户XIRR较高的渐进买卖规则。base为每个目标交易日的基准入金，默认每日回测；可查看每日资金、累计本金和累计收益，自行按周/月汇总本金。不一次满仓或清仓。</p>
+  <div id="dca-status" class="dca-status" role="status" aria-live="polite">正在连接本地模型服务…</div>
+  <div class="dca-layout">
+    <div class="dca-box">
+      <h3><span class="dca-step">01</span> 选择参考数据</h3>
+      <p class="dca-hint">默认不预选。延迟和有效期均为自然日；未知发布时间默认延迟7天仅是研究假设。短历史数据会缩短共同训练区间。</p>
+      <div class="dca-toolbar"><label>筛选 <input id="dca-filter" type="search" placeholder="猪价 / 猪粮比 / 玉米…"></label><button id="dca-clear" type="button">清空选择</button><span id="dca-selected">已选择 0 条 · 仅目标价格基线</span></div>
+      <div class="dca-table dca-candidates"><table><thead><tr><th>选用 / 参考数据</th><th>历史覆盖</th><th>延迟/天</th><th>有效期/天</th></tr></thead><tbody id="dca-series"></tbody></table></div>
+    </div>
+    <div class="dca-box">
+      <h3><span class="dca-step">02</span> 训练与执行设置</h3>
+      <div class="dca-fields">
+        <label>数据截止日<input id="dca-as-of" type="date" required></label>
+        <label>实际交易频率<select id="dca-frequency"><option value="daily">每日（默认）</option><option value="weekly">每周一次</option><option value="monthly">每月一次</option></select></label>
+        <label>执行逻辑<select id="dca-execution-mode"><option value="continuous_dca">持续定投＋信号调节（默认）</option><option value="target_weight">目标仓位再平衡（可长期停投）</option></select></label>
+        <label>每日基准投入 base / 元<input id="dca-base" type="number" value="1000" min="0.01" step="0.01" required></label>
+        <label>单次买入上限 / 日base倍<input id="dca-buy-cap" type="number" value="2" min="0.1" max="5" step="0.1"></label>
+        <label>单次卖出上限 / 日base倍<input id="dca-sell-cap" type="number" value="1" min="0.1" max="5" step="0.1"></label>
+      </div>
+      <p class="dca-hint">训练目标：最大化定投XIRR（资金加权年化收益），不是预测RMSE。每个历史训练/验证段至少各一年，未来样本外行情不参与选择。每期还限制买入≤现金25%、卖出≤持仓10%、交易额≤总资产10%；保留现金，禁止借款或做空。训练期间暂停数据更新。</p>
+      <p class="dca-hint">每日base按目标价格有效交易日计，不含休市日；首个回测日为信号起点，从下一交易日入金。选周/月交易仍每日入金、未交易部分留现金。base=1000意味着20个交易日累计入金20000元，不再是每月1000元。</p>
+      <p class="dca-hint">持续定投以base为买入起点，按“参考仓位−当前仓位”调节金额，默认每偏离5个百分点调节1份base；风险上限、现金不足或明显超配时仍可能停买或分批卖出。再平衡模式则在5%总资产死区内完全不交易。两种逻辑需分别训练，旧模型不会自动改规则。猪价低不等于养殖业股票一定便宜；未选择猪价/猪粮比时模型没有使用这些信息。</p>
+      <button id="dca-train" class="dca-primary" type="button" disabled>训练并保存新模型</button>
+      <div id="dca-progress" class="dca-hint"></div>
+      <hr>
+      <h3><span class="dca-step">03</span> 选择模型并预测</h3>
+      <label class="dca-model-label">已保存的模型<select id="dca-model"><option value="">暂无模型</option></select></label>
+      <button id="dca-refresh" type="button">刷新数据与模型列表</button>
+      <p id="dca-model-info" class="dca-hint">预测使用模型冻结的参考清单，左侧修改后需要重新训练。</p>
+      <div class="dca-fields dca-account">
+        <label>可用现金 / 元<input id="dca-cash" type="number" min="0" step="0.01" placeholder="含已累计的新入金"></label>
+        <label>现有持仓市值 / 元<input id="dca-equity" type="number" min="0" step="0.01" placeholder="不是持仓份额"></label>
+      </div>
+      <p class="dca-hint">现金与持仓同时留空：只预测目标仓位。填写后：按当前账户计算本次买卖金额，不会下单；输入现金已含你累计好的本金，不会再次自动加base。</p>
+      <button id="dca-predict" class="dca-primary" type="button" disabled>生成最新预测</button>
+    </div>
+  </div>
+  <section id="dca-prediction" class="dca-result" hidden aria-label="最新预测结果">
+    <h3>最新研究预测</h3><div id="dca-prediction-cards" class="dca-kpis"></div><p id="dca-prediction-note"></p>
+  </section>
+  <section id="dca-evaluation" hidden aria-label="滚动样本外回测">
+    <h3>滚动样本外对照 <span class="dca-badge">非实盘业绩</span></h3>
+    <div class="dca-table"><table><thead><tr><th>策略</th><th>XIRR年化</th><th>净值年化TWR</th><th>累计入金</th><th>期末总资产</th><th>净利润</th><th>净值最大回撤</th><th>手续费</th><th>辅助预测RMSE</th></tr></thead><tbody id="dca-metrics"></tbody></table></div>
+    <h3>资金投入与累计情况 <span class="dca-badge">回测模拟账户 · 非实际交易流水</span></h3>
+    <div id="dca-account-kpis" class="dca-kpis"></div>
+    <p id="dca-account-info" class="dca-hint"></p>
+    <div class="dca-toolbar"><label>资金汇总 <select id="dca-cash-frequency"><option value="daily">逐日</option><option value="weekly">按周合计</option><option value="monthly">按月合计</option></select></label><button id="dca-export-cash" type="button">导出完整每日资金CSV</button></div>
+    <div id="dca-daily-chart" class="dca-chart"></div>
+    <div id="dca-capital-chart" class="dca-chart"></div>
+    <h3>累计收益与资产对照</h3>
+    <p class="dca-hint">累计收益=账户现金＋持仓市值−累计外部本金，含未实现盈亏、已扣交易费用；不是累计本金上涨，不是年化收益。每日资金与CSV不抽样；长历史策略对照曲线可能抽样展示。</p>
+    <div class="dca-toolbar"><label>图表 <select id="dca-chart-kind"><option value="profit">累计收益 / 元（默认）</option><option value="wealth">账户总资产（含累计入金）</option><option value="unit_nav">剔除外部入金影响的净值</option></select></label></div>
+    <div id="dca-chart" class="dca-chart"></div>
+    <details><summary>前20项策略特征权重（不代表因果关系）</summary><ul id="dca-importance"></ul></details>
+    <h3>决策的未来贡献 <span class="dca-badge">事后诊断 · 不参与选参</span></h3>
+    <p id="dca-decision-info" class="dca-hint"></p>
+    <div id="dca-decisions" hidden>
+      <div class="dca-table"><table><thead><tr><th>观察期限</th><th>到期交易</th><th>待观察交易</th><th>正增益比例</th><th>平均增益/元</th><th>中位增益/元</th><th>平均账户增益率</th><th>买入平均增益/元</th><th>卖出平均增益/元</th></tr></thead><tbody id="dca-decision-summary"></tbody></table></div>
+      <div class="dca-toolbar"><label>观察期限 <select id="dca-decision-horizon"><option value="1">1个月</option><option value="3" selected>3个月</option><option value="6">6个月</option><option value="12">12个月</option></select></label><span class="dca-hint">纵轴为相对“不执行当期交易”的账户增益率，不是年化。</span></div>
+      <div id="dca-decision-chart" class="dca-chart"></div>
+      <details open><summary>最近30期决策日志（包括原因、不交易与未到期）</summary><div class="dca-table"><table><thead><tr><th>执行日</th><th>当日入金/元</th><th>交易前账户/元</th><th>交易前仓位</th><th>策略参考仓位</th><th>动作</th><th>金额/元</th><th>原因</th><th>到期评价日</th><th>状态</th><th>到期执行路径/元</th><th>到期跳过路径/元</th><th>增益/元</th></tr></thead><tbody id="dca-decision-log"></tbody></table></div></details>
+      <p class="dca-hint">两条路径的入金和后续规则相同，但后续订单按各自账户重新计算。正增益比例不含HOLD；窗口重叠、样本相关，不能把各次增益相加，也不能用历史正增益比例当作今日盈利概率。</p>
+    </div>
+  </section>
+  <div class="dca-disclaimer">研究模型不保证收益。指数并非可直接购买的股票，历史CSV可能包含事后修订，未知发布时间无法恢复真正的历史可得性。模型预测不是收益承诺；参考数据过期时拒绝生成交易金额。<strong>可以按周/月累加每日base本金；汇总图只是统计，不等同于周/月成交回测。实际执行时重新计算账户差额，不重复累加每日买卖建议。</strong></div>
+</section>

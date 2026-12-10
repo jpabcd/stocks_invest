@@ -1,0 +1,38 @@
+{
+  "target": {
+    "name": "livestock",
+    "path": "reports/livestock.csv",
+    "column": "value",
+    "max_age_days": 7
+  },
+  "references": [],
+  "horizon_sessions": 65,
+  "min_train_weeks": 156,
+  "refit_weeks": 26,
+  "iterations": 250,
+  "depth": 3,
+  "cash_annual_rate": 0.0,
+  "objective": "maximize_xirr",
+  "policy_search_candidates": 48,
+  "execution": {
+    "frequency": "daily",
+    "base_period": "trading_day",
+    "execution_mode": "continuous_dca",
+    "dca_tilt_band": 0.05,
+    "base": 1000.0,
+    "initial_cash": 0.0,
+    "initial_equity": 0.0,
+    "neutral_weight": 0.5,
+    "max_weight": 0.8,
+    "min_weight": 0.1,
+    "sensitivity": 0.25,
+    "deadband": 0.05,
+    "max_trade_fraction": 0.1,
+    "max_buy_base_multiple": 2.0,
+    "max_sell_base_multiple": 1.0,
+    "max_cash_buy_fraction": 0.25,
+    "max_holding_sell_fraction": 0.1,
+    "fee_rate": 0.001
+  },
+  "output_dir": "data/dca_model"
+}

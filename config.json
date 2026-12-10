@@ -4,11 +4,14 @@
   "report_dir": "reports",
   "request_timeout": 12,
   "job_timeout": 180,
+  "job_timeouts": {},
   "retries": 1,
   "workers": 3,
   "overlap_days": 30,
+  "update_overlap_days": 7,
   "jobs": [
-    "hog_weekly", "hog_daily", "pork_wholesale", "corn", "soymeal",
+    "hog_futures", "corn_futures", "soymeal_futures", "hog_weekly",
+    "hog_daily", "hog_in_daily", "hog_local_daily", "corn",
     "livestock", "csi300", "csi_dividend", "treasury_yield",
     "treasury_price", "treasury_wealth"
   ]

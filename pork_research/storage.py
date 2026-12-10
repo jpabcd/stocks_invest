@@ -46,12 +46,18 @@ class Store:
 
     def save(self, key: str, frame: pd.DataFrame, retrieved_at: str, snapshot: str,
              queried_range: tuple[str, str] | None = None) -> int:
+        return self.save_details(key, frame, retrieved_at, snapshot, queried_range)["new_or_revised"]
+
+    def save_details(self, key: str, frame: pd.DataFrame, retrieved_at: str, snapshot: str,
+                     queried_range: tuple[str, str] | None = None) -> dict:
         old = self.read(key, "0001-01-01", "9999-12-31")
         latest = dict(zip(old["date"], old["value"]))
+        new_rows = sum(row.date not in latest for row in frame.itertuples(index=False))
         # 只在新增/数值改变时追加；一次运行的采集成功时间另存运行清单。
         rows = [(key, row.date, float(row.value), retrieved_at, snapshot, 0)
                 for row in frame.itertuples(index=False)
                 if row.date not in latest or float(row.value) != latest[row.date]]
+        value_changes = len(rows)
         if queried_range:
             start, end = queried_range
             present = set(frame["date"])
@@ -62,4 +68,5 @@ class Store:
         with sqlite3.connect(self.path) as con:
             con.executemany("""INSERT OR IGNORE INTO observations
             (series,date,value,retrieved_at,snapshot,deleted) VALUES (?,?,?,?,?,?)""", rows)
-        return len(rows)
+        return {"new_rows": new_rows, "revised_rows": value_changes - new_rows,
+            "retracted_rows": len(rows) - value_changes, "new_or_revised": len(rows)}

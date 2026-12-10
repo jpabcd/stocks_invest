@@ -1,0 +1,24 @@
+.pork-update{margin:22px 0;padding:20px 22px;border:1px solid #2d4960;border-radius:14px;background:linear-gradient(125deg,#11273a,#101b2e 75%);color:#e8effb;font:14px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif;box-shadow:0 8px 26px #00000018}
+.pork-update .pork-update__header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+.pork-update .pork-update__eyebrow{margin:0 0 4px;color:#72ddc8;font-size:11px;font-weight:700;letter-spacing:.1em}
+.pork-update #update-panel-title{margin:0;font-size:19px;line-height:1.4;color:#f0f6ff}
+.pork-update .pork-update__actions{display:flex;gap:10px;flex-wrap:wrap}
+.pork-update .pork-update__actions button{min-height:40px;padding:8px 16px;border:1px solid #43617d;border-radius:8px;background:#193348;color:#edf6ff;font:inherit;font-weight:600;cursor:pointer;transition:background .15s,border-color .15s}
+.pork-update #update-data{background:#75e0c3;border-color:#75e0c3;color:#09272b}
+.pork-update .pork-update__actions button:hover:not(:disabled){background:#24516a;border-color:#9ae9d7}
+.pork-update #update-data:hover:not(:disabled){background:#9cebd5}
+.pork-update .pork-update__actions button:focus-visible,.pork-update .pork-update__details summary:focus-visible{outline:3px solid #a1e9ff;outline-offset:4px}
+.pork-update .pork-update__actions button:disabled{opacity:.5;cursor:not-allowed}
+.pork-update [hidden]{display:none!important}
+.pork-update .pork-update__status{margin:16px 0 10px;padding:11px 14px;border-left:3px solid #66b9dd;border-radius:4px;background:#09152299;white-space:pre-line;overflow-wrap:anywhere}
+.pork-update[data-state="running"] .pork-update__status{border-color:#72ddc8}
+.pork-update[data-state="succeeded"] .pork-update__status{border-color:#86e0a6}
+.pork-update[data-state="partial"] .pork-update__status,.pork-update[data-state="unavailable"] .pork-update__status{border-color:#ffce80}
+.pork-update[data-state="failed"] .pork-update__status{border-color:#ffa5a5}
+.pork-update .pork-update__history{margin:9px 0;color:#c6d5e7;font-size:13px;overflow-wrap:anywhere}
+.pork-update .pork-update__details{margin:8px 0;color:#c6d5e7;font-size:13px}
+.pork-update .pork-update__details summary{width:fit-content;cursor:pointer;color:#9bdbed}
+.pork-update .pork-update__details ul{margin:8px 0;padding-left:22px;max-height:200px;overflow:auto;overflow-wrap:anywhere}
+.pork-update .pork-update__note{margin:7px 0 0;color:#aabed3;font-size:12px}
+@media(max-width:600px){.pork-update{padding:16px}.pork-update .pork-update__actions{width:100%}.pork-update .pork-update__actions button{flex:1}.pork-update #update-panel-title{font-size:17px}}
+@media(prefers-reduced-motion:reduce){.pork-update .pork-update__actions button{transition:none}}

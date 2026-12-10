@@ -5,22 +5,16 @@ from pathlib import Path
 
 import pandas as pd
 
-from .analytics import relative_price, spreads
 from .catalog import DERIVED_SPECS, SPECS
+from .datasets import ResearchDataset, prepare_dataset
 
 
 WEB = Path(__file__).with_name("web")
 
 
-def plot_catalog(frames: dict[str, pd.DataFrame]) -> list[dict]:
+def plot_catalog(frames: dict[str, pd.DataFrame] | ResearchDataset) -> list[dict]:
     """原始和派生序列统一为有限数值JSON；无数据仍保留目录项。"""
-    values = {key: data.set_index("date")["value"] for key, data in frames.items()
-              if key in SPECS and not data.empty}
-    derived = spreads(frames)
-    values.update({key: derived[key].dropna() for key in derived})
-    ratio = relative_price(frames)
-    if not ratio.empty:
-        values["relative_price"] = ratio["relative_price"]
+    values = prepare_dataset(frames).curves
     catalog = []
     for key, spec in {**SPECS, **DERIVED_SPECS}.items():
         series = values.get(key, pd.Series(dtype=float)).dropna().sort_index()
@@ -31,12 +25,33 @@ def plot_catalog(frames: dict[str, pd.DataFrame]) -> list[dict]:
     return catalog
 
 
-def workbench(catalog: list[dict]) -> str:
-    payload = json.dumps(catalog, ensure_ascii=False, allow_nan=False)
+def safe_json(value) -> str:
+    payload = json.dumps(value, ensure_ascii=False, allow_nan=False)
     # 防止JSON中的标签或脚本结束符被浏览器解释为HTML。
     for old, new in [("&", "\\u0026"), ("<", "\\u003c"), (">", "\\u003e"),
                      ("\u2028", "\\u2028"), ("\u2029", "\\u2029")]:
         payload = payload.replace(old, new)
+    return payload
+
+
+def update_panel(last_update: dict | None) -> str:
+    css = (WEB / "update_panel.css").read_text(encoding="utf-8")
+    markup = (WEB / "update_panel.html").read_text(encoding="utf-8")
+    script = (WEB / "update_panel.js").read_text(encoding="utf-8")
+    return (f"<style>{css}</style>{markup}"
+            f'<script id="update-history" type="application/json">{safe_json(last_update)}</script>'
+            f"<script>{script}</script>")
+
+
+def model_panel() -> str:
+    css = (WEB / "model_panel.css").read_text(encoding="utf-8")
+    markup = (WEB / "model_panel.html").read_text(encoding="utf-8")
+    script = (WEB / "model_panel.js").read_text(encoding="utf-8")
+    return f"<style>{css}</style>{markup}<script>{script}</script>"
+
+
+def workbench(catalog: list[dict]) -> str:
+    payload = safe_json(catalog)
     css = (WEB / "workbench.css").read_text(encoding="utf-8")
     markup = (WEB / "workbench.html").read_text(encoding="utf-8")
     math = (WEB / "lag_math.js").read_text(encoding="utf-8")

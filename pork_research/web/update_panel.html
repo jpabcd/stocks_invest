@@ -1,0 +1,21 @@
+<section id="update-panel" class="pork-update" aria-labelledby="update-panel-title" data-state="idle">
+  <div class="pork-update__header">
+    <div>
+      <p class="pork-update__eyebrow">LOCAL DATA UPDATE · 本地数据更新</p>
+      <h2 id="update-panel-title">按需更新，手动刷新</h2>
+    </div>
+    <div class="pork-update__actions">
+      <button id="update-data" type="button" disabled>检查并更新</button>
+      <button id="reload-report" type="button" hidden>刷新图表视图</button>
+    </div>
+  </div>
+  <p id="update-status" class="pork-update__status" role="status" aria-live="polite" aria-atomic="true">尚未连接更新服务。离线图表与分析功能仍可使用。</p>
+  <p id="update-last-attempt" class="pork-update__history">上次持久化更新尝试：暂无记录；尚未进行本次检查。</p>
+  <details id="update-series-details" class="pork-update__details" hidden>
+    <summary>上次尝试的序列记录</summary>
+    <ul id="update-series-history"></ul>
+  </details>
+  <p class="pork-update__note">支持日期范围的接口按窗口增量采集；仅提供全历史的接口仍需下载全部历史，再仅合并更新窗口。默认重查最近 7 天，并追补遗漏日期。最后数据日期 ≠ 采集时间。</p>
+  <p class="pork-update__note">仅点击“检查并更新”才会发起采集，不自动更新或刷新。完成后手动刷新图表；刷新前保留当前工作台设置，刷新可能重置尚未保存的设置。</p>
+  <noscript><p class="pork-update__note">更新面板需要 JavaScript。双击项目根目录“启动看板.cmd”，或运行VS Code任务“猪周期：启动更新看板”。</p></noscript>
+</section>

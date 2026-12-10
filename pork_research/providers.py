@@ -18,10 +18,19 @@ def fetch(job: str, start: str, end: str, timeout: int,
             return ak.futures_hog_spot_price()
         case "hog_daily":
             return ak.futures_hog_core(symbol="外三元")
+        case "hog_in_daily":
+            return ak.futures_hog_core(symbol="内三元")
+        case "hog_local_daily":
+            return ak.futures_hog_core(symbol="土杂猪")
         case "pork_wholesale":
             return ak.futures_hog_supply(symbol="猪肉批发价")
-        case "corn" | "soymeal":
-            return ak.futures_hog_cost(symbol="玉米" if job == "corn" else "豆粕")
+        case "corn":
+            return ak.futures_hog_cost(symbol="玉米")
+        case "corn_futures" | "soymeal_futures" | "hog_futures":
+            symbol_map = {"corn_futures": "C0", "soymeal_futures": "M0", "hog_futures": "LH0"}
+            return ak.futures_main_sina(symbol=symbol_map[job],
+                                        start_date=start.replace("-", ""),
+                                        end_date=end.replace("-", ""))
         case "livestock":
             return ak.index_hist_sw(symbol="801017", period="day")
         case "csi300":
@@ -66,9 +75,11 @@ def extract(job: str, raw: pd.DataFrame) -> dict[str, pd.DataFrame]:
     """字段必须明确匹配；上游改名时失败，不猜列名或静默切换口径。"""
     if job == "hog_weekly":
         mapping, date_col = {job: "成交均价"}, "日期"
-    elif job in {"hog_daily", "pork_wholesale", "corn", "soymeal",
+    elif job in {"hog_daily", "hog_in_daily", "hog_local_daily", "pork_wholesale", "corn",
                  "treasury_price", "treasury_wealth"}:
         mapping, date_col = {job: "value"}, "date"
+    elif job in {"corn_futures", "soymeal_futures", "hog_futures"}:
+        mapping, date_col = {job: "收盘价"}, "日期"
     elif job == "livestock":
         mapping, date_col = {job: "收盘"}, "日期"
     elif job == "csi300":

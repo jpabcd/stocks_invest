@@ -2,6 +2,23 @@
   "version": "2.0.0",
   "tasks": [
     {
+      "label": "猪周期：启动更新看板",
+      "type": "process",
+      "command": "D:/codes/code_judge/.venv/Scripts/python.exe",
+      "args": ["-m", "pork_research", "--serve", "--open"],
+      "options": {"cwd": "${workspaceFolder}", "env": {"PYTHONUTF8": "1"}},
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "猪周期：每日更新",
+      "type": "process",
+      "command": "D:/codes/code_judge/.venv/Scripts/python.exe",
+      "args": ["-m", "pork_research", "--update", "--open"],
+      "options": {"cwd": "${workspaceFolder}", "env": {"PYTHONUTF8": "1"}},
+      "problemMatcher": []
+    },
+    {
       "label": "猪周期：采集并生成报告",
       "type": "process",
       "command": "D:/codes/code_judge/.venv/Scripts/python.exe",
