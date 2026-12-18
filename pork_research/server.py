@@ -254,6 +254,11 @@ class _Handler(BaseHTTPRequestHandler):
                     if set(query) != {"id"} or len(query["id"]) != 1:
                         raise ModelInputError("请选择一个有效模型")
                     result = self.server.models.details(query["id"][0])
+                elif urlsplit(self.path).path == "/api/model/period":
+                    query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+                    if set(query) != {"id", "start", "end"} or any(len(values) != 1 for values in query.values()):
+                        raise ModelInputError("请选择模型和有效的开始、结束日期")
+                    result = self.server.models.period_backtest(query["id"][0], query["start"][0], query["end"][0])
                 else:
                     self._reply(404, {"error": "Not found."})
                     return
@@ -274,11 +279,9 @@ class _Handler(BaseHTTPRequestHandler):
             payload = payload.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
             script = f"<script>window.PORK_UPDATE={payload};</script>"
             page = page.replace(BOOTSTRAP, script) if BOOTSTRAP in page else script + page
-            if 'id="dca-panel"' not in page:
-                from .interactive import model_panel
+            from .interactive import live_model_panel
 
-                panel = model_panel()
-                page = page.replace("</body>", panel + "</body>") if "</body>" in page else page + panel
+            page = live_model_panel(page)
             self._reply(200, page, html=True)
         else:
             self._reply(404, {"error": "Not found."})
@@ -286,7 +289,9 @@ class _Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._allowed(post=True):
             return
-        is_model = self.path in {"/api/model/train", "/api/model/predict"}
+        operations = {"/api/model/train": "train", "/api/model/predict": "predict", "/api/model/cycle": "cycle"}
+        operation = operations.get(self.path)
+        is_model = operation is not None
         if self.path != "/api/update" and not is_model:
             self._reply(404, {"error": "Not found."})
             return
@@ -320,7 +325,6 @@ class _Handler(BaseHTTPRequestHandler):
             from .modeling import ModelInputError
 
             try:
-                operation = "train" if self.path.endswith("/train") else "predict"
                 prepared = self.server.models.prepare(operation, data, today_shanghai())
                 with self.server.operation_gate:
                     if self.server.manager.status()["running"] or self.server.models.status()["running"]:

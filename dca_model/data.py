@@ -88,20 +88,14 @@ def build_dataset(config, root, as_of=None):
             "usable": bool(valid.iloc[-1]),
             "unknown_publication_rows": unknown_publications,
             "lag_days": spec["lag_days"],
+            "max_age_days": spec["max_age_days"],
         }
     features = features.replace([np.inf, -np.inf], np.nan)
     # 所选数据历史不足时不静默忽略，训练从所有特征均可用之后开始。
     eligible = readiness & features.notna().all(axis=1)
-    horizon = config["horizon_sessions"]
     dates = prices.index.to_series()
-    entry = prices.shift(-1)
-    exit_price = prices.shift(-(horizon + 1))
-    label_end = dates.shift(-(horizon + 1))
-    days = (label_end - dates.shift(-1)).dt.days
-    cash_return = (1 + config["cash_annual_rate"]) ** (days / 365.25) - 1
-    labels = exit_price / entry - 1 - cash_return
-    # 每个已经出现的自然周取最后一个真实目标观测；不制造周五价格。
+    # 每个已经出现的自然周取最后一个真实目标观测作为滚动训练检查点；不制造周五价格。
     weekly_dates = dates.groupby(prices.index.to_period("W-FRI")).last().to_numpy()
     weekly = features.index.isin(weekly_dates) & eligible
     return {"prices": prices, "features": features, "eligible": eligible,
-            "weekly": weekly, "labels": labels, "label_end": label_end, "audit": audit}
+            "weekly": weekly, "audit": audit}

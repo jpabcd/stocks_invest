@@ -50,6 +50,20 @@ def model_panel() -> str:
     return f"<style>{css}</style>{markup}<script>{script}</script>"
 
 
+def live_model_panel(page: str) -> str:
+    start = page.find('<section id="dca-panel"')
+    if start != -1:
+        # Previously generated reports embed the model script immediately after its markup.
+        script = page.find("<script>", start)
+        end = page.find("</script>", script) if script != -1 else -1
+        if end != -1 and page[:script].rstrip().endswith("</section>"):
+            style = page.rfind("<style>", 0, start) if page[:start].endswith("</style>") else start
+            return page[:style if style >= 0 else start] + model_panel() + page[end + len("</script>"):]
+        return page
+    panel = model_panel()
+    return page.replace("</body>", panel + "</body>", 1) if "</body>" in page else page + panel
+
+
 def workbench(catalog: list[dict]) -> str:
     payload = safe_json(catalog)
     css = (WEB / "workbench.css").read_text(encoding="utf-8")

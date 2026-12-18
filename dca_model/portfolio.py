@@ -1,157 +1,273 @@
-"""资金守恒执行层。新模型base按目标交易日入金，旧模型保留按执行期语义。"""
+"""资金守恒执行层：统一 1 元/交易日 标准，持续定投＋仓位偏差调节。"""
 
 import math
 
 import numpy as np
 import pandas as pd
 
+from .config import DAILY_BASE
 from .returns import funded_xirr
 
 
-def target_weight(prediction, scale, settings):
-    return float(np.clip(settings["neutral_weight"] + settings["sensitivity"] * prediction / scale,
-                         0, settings["max_weight"]))
+def _valid_nonneg(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value >= 0
 
 
-def order(cash, equity, weight, settings, apply_deadband=True):
-    if any(not math.isfinite(x) or x < 0 for x in (cash, equity)):
+def order(cash, equity, reference_weight, settings):
+    """基于 1 元/交易日 标准计算当日买卖额（单位：元/天，数值即为当日定投倍数）。"""
+    if not (_valid_nonneg(cash) and _valid_nonneg(equity)):
         raise ValueError("现金和持仓市值必须为非负有限数")
-    if not math.isfinite(weight) or not 0 <= weight <= 1:
-        raise ValueError("目标仓位必须位于[0,1]")
+    if isinstance(reference_weight, bool) or not isinstance(reference_weight, (int, float)) or not math.isfinite(reference_weight) or not 0 <= reference_weight <= 1:
+        raise ValueError("参考仓位必须位于 [0, 1]")
+
+    cash = float(cash)
+    equity = float(equity)
+    reference_weight = float(reference_weight)
     total = cash + equity
-    current_weight = equity / total if total else 0.0
-    wanted = weight * total - equity
-    continuous = settings.get("execution_mode", "target_weight") == "continuous_dca"
-    threshold = settings["deadband"] * total
-    # 持续定投：base是买入起点，偏离参考仓位才增减；不再被随总资产膨胀的死区清零。
-    requested = settings["base"] * (1 + (weight - current_weight) / settings.get("dca_tilt_band", .05)) if continuous else wanted
-    reason = "dca_buy" if continuous else "target_buy"
+    current_weight = equity / total if total > 0 else 0.0
+    requested = DAILY_BASE * (1.0 + (reference_weight - current_weight) / settings["tilt_band"])
+
     if total == 0:
         amount = 0.0
         reason = "no_assets"
-    elif not continuous and apply_deadband and abs(wanted) <= threshold:
-        amount = 0.0
-        reason = "within_deadband"
     else:
-        limit = total * settings["max_trade_fraction"]
         fee_rate = settings["fee_rate"]
-        buy_limit = min(limit, settings["base"] * settings.get("max_buy_base_multiple", 2.0),
-                cash * settings.get("max_cash_buy_fraction", 0.25) / (1 + fee_rate))
-        sell_limit = min(limit, settings["base"] * settings.get("max_sell_base_multiple", 1.0),
-                 equity * settings.get("max_holding_sell_fraction", 0.1))
-        if continuous:
-            # 参考仓位不是硬上限；最大股票仓位仍是独立风险硬约束，连手续费一起计算。
-            maximum = settings.get("max_weight", 1.)
-            room = max(0., maximum * total - equity) / (1 + maximum * fee_rate)
-            buy_limit = min(buy_limit, room)
-            amount = float(max(-sell_limit, min(requested, buy_limit)))
-            if abs(amount) < settings["base"] * 1e-12:
-                amount = 0.0
-            reason = ("dca_buy" if amount > 0 else "dca_sell" if amount < 0 else
-                      "max_weight_limit" if requested > 0 and room == 0 else
-                      "no_cash" if requested > 0 and cash == 0 else
-                      "no_holdings" if requested < 0 and equity == 0 else "dca_balance")
-        else:
-            # 旧再平衡：计入手续费后也不越过目标仓位。旧模型语义不变。
-            fee_adjusted = wanted / (1 + weight * fee_rate if wanted > 0 else 1 - weight * fee_rate)
-            amount = float(max(-sell_limit, min(fee_adjusted, buy_limit)))
-            reason = ("target_buy" if amount > 0 else "target_sell" if amount < 0 else
-                      "no_cash" if requested > 0 else "no_holdings" if requested < 0 else "at_target")
+        trade_cap = total * settings["max_trade_fraction"]
+        max_weight = settings["max_weight"]
+        room = max(0.0, max_weight * total - equity) / (1.0 + max_weight * fee_rate)
+        buy_limit = min(
+            trade_cap,
+            DAILY_BASE * settings["max_buy_multiple"],
+            cash * settings["max_cash_buy_fraction"] / (1.0 + fee_rate),
+            room,
+        )
+        sell_limit = min(
+            trade_cap,
+            DAILY_BASE * settings["max_sell_multiple"],
+            equity * settings["max_holding_sell_fraction"],
+        )
+        amount = float(max(-sell_limit, min(requested, buy_limit)))
+        if abs(amount) < DAILY_BASE * 1e-12:
+            amount = 0.0
+        reason = (
+            "dca_buy" if amount > 0 else
+            "dca_sell" if amount < 0 else
+            "max_weight_limit" if requested > 0 and room == 0 else
+            "no_cash" if requested > 0 and cash == 0 else
+            "no_holdings" if requested < 0 and equity == 0 else
+            "dca_balance"
+        )
+
     fee = abs(amount) * settings["fee_rate"]
-    return {"amount": amount, "fee": fee, "alpha": amount / settings["base"] - 1,
-            "action": "BUY" if amount > 0 else "SELL" if amount < 0 else "HOLD",
-            "target_weight": weight, "unconstrained_amount": wanted,
-            "current_weight": current_weight, "requested_amount": requested,
-            "deadband_threshold": threshold if not continuous else 0.,
-            "execution_mode": "continuous_dca" if continuous else "target_weight", "reason": reason}
+    return {
+        "daily_base": DAILY_BASE,
+        "amount": amount,
+        "multiple": amount,
+        "fee": fee,
+        "action": "BUY" if amount > 0 else "SELL" if amount < 0 else "HOLD",
+        "current_weight": current_weight,
+        "reference_weight": reference_weight,
+        "requested_amount": float(requested),
+        "reason": reason,
+    }
 
 
-def execution_schedule(prices, signal_dates, settings):
-    """预计算真实交易位置；缩略优化与完整回测共用相同执行日。"""
-    periods = prices.index.to_period({"daily": "D", "weekly": "W-FRI", "monthly": "M"}[settings["frequency"]])
+def execution_schedule(prices, signal_dates):
+    """前一交易日有效信号在下一交易日收盘代理执行；无信号不回填。"""
     available = prices.index[:-1].isin(signal_dates)
-    previous_period = None
-    schedule = {}
-    for i in range(1, len(prices)):
-        if available[i - 1] and periods[i] != previous_period:
-            schedule[i] = prices.index[i - 1]
-            previous_period = periods[i]
-    return schedule
+    return {i: prices.index[i - 1] for i in range(1, len(prices)) if available[i - 1]}
 
 
-def funding_schedule(prices, settings, schedule):
-    """入金与交易日历分离；每日本金即使没有新信号也先留现金，不回填信号。"""
-    return set(range(1, len(prices))) if settings.get("base_period") == "trading_day" else set(schedule)
+def scheduled_order(cash, equity, reference_weight, settings, pending_base):
+    if reference_weight is not None:
+        return order(cash, equity, reference_weight, settings)
+    if not (_valid_nonneg(cash) and _valid_nonneg(equity)):
+        raise ValueError("现金和持仓市值必须为非负有限数")
+    fee_rate = settings["fee_rate"]
+    amount = min(pending_base, cash) / (1.0 + fee_rate)
+    return {
+        "daily_base": DAILY_BASE,
+        "amount": amount,
+        "multiple": amount / DAILY_BASE,
+        "fee": amount * fee_rate,
+        "action": "BUY" if amount > 0 else "HOLD",
+        "current_weight": equity / (cash + equity) if cash + equity > 0 else 0.0,
+        "reference_weight": None,
+        "requested_amount": pending_base / (1.0 + fee_rate),
+        "reason": "fixed_dca",
+    }
 
 
-def simulate(prices, signals, settings, cash_annual_rate, fixed=False, record=True, schedule=None, annualize=True):
-    """前一交易日信号、下一交易日收盘价成交代理；所有策略同日入金。"""
+def simulate(prices, signals, settings, fixed=False, record=True, schedule=None, annualize=True, *,
+             fixed_signals=(), amount_signals=False, signed_research=False):
+    """1 元/交易日 标准回测：首日为信号起点，第2个交易日起每日入金 1 元并按信号执行。"""
+    if signed_research and (not amount_signals or fixed or len(fixed_signals)):
+        raise ValueError("研究账本仅接受带符号的金额信号")
     prices = prices.sort_index()
-    cash = settings["initial_cash"]
-    shares = settings["initial_equity"] / prices.iloc[0]
-    initial = cash + settings["initial_equity"]
-    contributions = initial
-    previous_value = initial
+    if prices.empty:
+        raise ValueError("价格序列不能为空")
+
+    cash_annual_rate = settings["cash_annual_rate"]
+    schedule = execution_schedule(prices, signals.index) if schedule is None else schedule
+    price_values = prices.to_numpy(dtype=float)
+    signal_values = signals.to_dict()
+    fixed_signals = frozenset(fixed_signals)
+
+    cash = 0.0
+    shares = 0.0
+    contributions = 0.0
+    previous_value = 0.0
     unit_nav = 1.0
     peak = 1.0
-    history = []
-    previous_date = prices.index[0]
-    schedule = execution_schedule(prices, signals.index, settings) if schedule is None else schedule
-    funding = funding_schedule(prices, settings, schedule)
-    positions = range(len(prices)) if record else sorted({0, len(prices) - 1, *schedule, *funding})
-    price_values, signal_values = prices.to_numpy(dtype=float), signals.to_dict()
+    max_drawdown = 0.0
     pending_base = 0.0
-    for i in positions:
-        date, price = prices.index[i], float(price_values[i])
-        # 不对当天才注入的资金追溯计息。
-        cash *= (1 + cash_annual_rate) ** ((date - previous_date).days / 365.25)
+    cum_buy = 0.0
+    cum_sell = 0.0
+    total_fees = 0.0
+    buy_days = 0
+    sell_days = 0
+    previous_date = prices.index[0]
+    history = [] if record else None
+
+    for i in range(len(prices)):
+        date = prices.index[i]
+        price = float(price_values[i])
+        if cash > 0 and cash_annual_rate > 0:
+            cash *= (1.0 + cash_annual_rate) ** ((date - previous_date).days / 365.25)
         equity = shares * price
         before_flow = cash + equity
-        if previous_value > 0:
+        if signed_research and i > 1 and before_flow <= 0:
+            unit_nav = 0.0
+        elif previous_value > 0:
             unit_nav *= before_flow / previous_value
-        # 只有前一日确有信号才能交易；避免把未来预测回填到无预测日。
-        injection = settings["base"] if i in funding else 0.0
+
+        injection = DAILY_BASE if i > 0 else 0.0
         cash += injection
         contributions += injection
         pending_base += injection
-        trade = {"amount": 0.0, "fee": 0.0}
+
+        amount = 0.0
+        fee = 0.0
+        requested = None
+        ref_weight = np.nan
+        reason = "signal_origin" if i == 0 else "no_signal"
         if i in schedule:
-            if fixed:
-                amount = min(pending_base / (1 + settings["fee_rate"]), cash / (1 + settings["fee_rate"]))
-                trade = {"amount": amount, "fee": amount * settings["fee_rate"]}
+            if amount_signals and not fixed:
+                requested = DAILY_BASE * float(signal_values[schedule[i]])
+                rate = settings["fee_rate"]
+                if not math.isfinite(requested) or not -DAILY_BASE <= requested <= 2 * DAILY_BASE:
+                    raise ValueError("周期定投金额超出实验允许范围")
+                amount = requested if signed_research else max(
+                    -equity, min(requested, max(0.0, cash) / (1.0 + rate))
+                )
+                fee = abs(amount) * rate
+                reason = "cycle_buy" if amount > 0 else "cycle_sell" if amount < 0 else "cycle_hold"
             else:
-                weight = float(signal_values[schedule[i]])
-                trade = order(cash, equity, weight, settings)
+                weight = None if fixed or schedule[i] in fixed_signals else float(signal_values[schedule[i]])
+                if weight is not None:
+                    ref_weight = weight
+                trade = scheduled_order(cash, equity, weight, settings, pending_base)
+                amount, fee, reason = trade["amount"], trade["fee"], trade["reason"]
             pending_base = 0.0
-            shares += trade["amount"] / price
-            cash -= trade["amount"] + trade["fee"]
-        value = cash + shares * price
-        if before_flow + injection > 0:
+            shares += amount / price
+            cash -= amount + fee
+            if amount > 0:
+                cum_buy += amount
+                buy_days += 1
+            elif amount < 0:
+                cum_sell -= amount
+                sell_days += 1
+            total_fees += fee
+
+        final_equity = shares * price
+        value = cash + final_equity
+        if signed_research and i > 0 and value <= 0:
+            unit_nav = 0.0
+        elif before_flow + injection > 0:
             unit_nav *= value / (before_flow + injection)
-        peak = max(peak, unit_nav)
-        history.append({"date": date, "price": price, "cash": cash, "equity": shares * price,
-                        "wealth": value, "contributions": contributions, "injection": injection,
-                        "amount": trade["amount"], "fee": trade["fee"],
-                        "unit_nav": unit_nav, "drawdown": unit_nav / peak - 1})
-        previous_value, previous_date = value, date
-    result = pd.DataFrame(history).set_index("date")
-    result["profit"] = result["wealth"] - result["contributions"]
-    result["cumulative_buy"] = result["amount"].clip(lower=0).cumsum()
-    result["cumulative_sell"] = -result["amount"].clip(upper=0).cumsum()
-    flows = result["injection"].to_numpy().copy()
-    flows[0] += initial
-    xirr = funded_xirr(result.index, flows, float(result["wealth"].iloc[-1])) if annualize else None
-    funded = result.index[flows > 0]
-    days = (result.index[-1] - funded[0]).days if len(funded) else 0
-    span = (result.index[-1] - result.index[0]).days
-    twr = float(math.expm1(math.log(unit_nav) * 365.25 / span)) if unit_nav > 0 and span > 0 else None
-    returned = result if record else result.iloc[sorted({0, len(result) - 1})]
-    return returned, {"final_wealth": float(result["wealth"].iloc[-1]),
-                    "contributions": contributions,
-                    "profit": float(result["wealth"].iloc[-1] - contributions),
-                    "fees": float(result["fee"].sum()),
-                    "traded_notional": float(result["amount"].abs().sum()),
-                    "execution_periods": len(schedule), "funding_days": len(funding),
-                    "xirr": xirr, "annualized_twr": twr, "annualization_days": days,
-                    "annualization_note": "样本短于一年，年化值仅为数学换算" if days < 365 else None,
-                    "max_drawdown_flow_adjusted": float(-result["drawdown"].min()) if record else None}
+        if unit_nav > peak:
+            peak = unit_nav
+        drawdown = unit_nav / peak - 1.0
+        if -drawdown > max_drawdown:
+            max_drawdown = -drawdown
+
+        if record:
+            history.append({
+                "date": date,
+                "price": price,
+                "injection": injection,
+                "contributions": contributions,
+                "cash": cash,
+                "equity": final_equity,
+                "wealth": value,
+                "profit": value - contributions,
+                "actual_weight": final_equity / value if value > 0 else 0.0,
+                "reference_weight": ref_weight,
+                "amount": amount,
+                "fee": fee,
+                "cumulative_buy": cum_buy,
+                "cumulative_sell": cum_sell,
+                "unit_nav": unit_nav,
+                "drawdown": drawdown,
+                "reason": reason,
+                **({"signal_date": schedule.get(i), "requested_amount": requested, "shares": shares}
+                   if signed_research else {}),
+            })
+        previous_value = value
+        previous_date = date
+
+    final_equity = shares * float(price_values[-1])
+    final_wealth = cash + final_equity
+    profit = final_wealth - contributions
+    funding_days = max(0, len(prices) - 1)
+    flows = np.full(len(prices), DAILY_BASE, dtype=float)
+    flows[0] = 0.0
+    xirr = funded_xirr(prices.index, flows, final_wealth) if annualize and funding_days > 0 and final_wealth >= 0 else None
+    days = (prices.index[-1] - prices.index[1]).days if len(prices) > 1 else 0
+    twr = float(math.expm1(math.log(unit_nav) * 365.25 / days)) if unit_nav > 0 and days > 0 else None
+
+    if record:
+        returned = pd.DataFrame(history).set_index("date")
+    else:
+        returned = pd.DataFrame(
+            [{"date": prices.index[0], "wealth": 0.0}, {"date": prices.index[-1], "wealth": final_wealth}]
+        ).set_index("date")
+
+    stats = {
+        "daily_base": DAILY_BASE,
+        "trading_days": len(prices),
+        "funding_days": funding_days,
+        "execution_days": len(schedule),
+        "buy_days": buy_days,
+        "sell_days": sell_days,
+        "hold_days": len(schedule) - buy_days - sell_days,
+        "contributions": float(contributions),
+        "final_wealth": float(final_wealth),
+        "final_cash": float(cash),
+        "final_equity": float(final_equity),
+        "final_weight": float(final_equity / final_wealth) if final_wealth > 0 else 0.0,
+        "profit": float(profit),
+        "total_return": float(profit / contributions) if contributions > 0 else None,
+        "xirr": xirr,
+        "annualized_twr": twr,
+        "annualization_days": days,
+        "annualization_note": "样本短于一年，年化值仅为数学换算" if days < 365 else None,
+        "max_drawdown": float(max_drawdown),
+        "cumulative_buy": float(cum_buy),
+        "cumulative_sell": float(cum_sell),
+        "traded_notional": float(cum_buy + cum_sell),
+        "fees": float(total_fees),
+    }
+    return returned, stats
+
+
+def simulate_cycle(prices, dates, signals, settings, *, record=True, annualize=True):
+    """Restart at dates[0]; the preceding close is only a signal origin."""
+    first = prices.index.get_loc(dates[0])
+    if first == 0:
+        raise ValueError("周期首个交易日需要前一交易日作为信号起点")
+    window = prices.iloc[first - 1:prices.index.get_loc(dates[-1]) + 1]
+    curve, stats = simulate(window, signals.loc[window.index[:-1]], settings,
+                            record=record, annualize=annualize, amount_signals=True, signed_research=True)
+    stats["trading_days"] -= 1
+    return curve.iloc[1:], stats

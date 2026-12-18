@@ -1,9 +1,32 @@
-"""显式配置：所有相对路径相对于配置文件，而不是终端目录。"""
+"""显式配置：固定 1 元/交易日 标准，所有相对路径相对于配置文件目录解析。"""
 
 import copy
 import json
 import math
 from pathlib import Path
+
+
+DAILY_BASE = 1.0
+
+TOP_KEYS = {"target", "references", "walk_forward", "execution", "output_dir"}
+TARGET_KEYS = {"name", "path", "column", "max_age_days"}
+REFERENCE_KEYS = {"name", "path", "column", "lag_days", "max_age_days", "positive"}
+WALK_FORWARD_KEYS = {"min_train_weeks", "refit_weeks", "validation_days", "search_candidates"}
+EXECUTION_KEYS = {
+    "min_weight", "neutral_weight", "max_weight", "tilt_band",
+    "max_buy_multiple", "max_sell_multiple",
+    "max_cash_buy_fraction", "max_holding_sell_fraction", "max_trade_fraction",
+    "fee_rate", "cash_annual_rate",
+}
+BLOCKED_STEMS = {"hog_weekly_daily", "hog_weekly_corn_futures_ratio_daily", "pork_wholesale"}
+
+
+def _is_int(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _is_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
 def load_config(path):
@@ -14,59 +37,83 @@ def load_config(path):
 
 
 def validate_config(config):
+    if not isinstance(config, dict):
+        raise ValueError("配置必须为 JSON 对象")
+    missing_top = TOP_KEYS - set(config)
+    extra_top = set(config) - TOP_KEYS
+    if missing_top or extra_top:
+        raise ValueError(f"顶层配置字段必须严格为 {sorted(TOP_KEYS)}；缺少={sorted(missing_top)}，多余={sorted(extra_top)}")
+    if not isinstance(config["output_dir"], str) or not config["output_dir"].strip():
+        raise ValueError("output_dir 必须为非空字符串")
+    if not isinstance(config["target"], dict) or set(config["target"]) != TARGET_KEYS:
+        raise ValueError(f"target 字段必须严格为 {sorted(TARGET_KEYS)}")
+    if not isinstance(config["references"], list):
+        raise ValueError("references 必须为列表")
+
     names = set()
-    for spec in [config["target"], *config["references"]]:
-        for key in ("name", "path", "column", "max_age_days"):
-            if key not in spec:
-                raise ValueError(f"数据配置缺少 {key}")
-        if not spec["name"] or spec["name"] in names:
-            raise ValueError("数据 name 必须非空且唯一")
+    for index, spec in enumerate([config["target"], *config["references"]]):
+        if not isinstance(spec, dict):
+            raise ValueError("数据项配置必须为对象")
+        is_ref = index > 0
+        if is_ref:
+            required = {"name", "path", "column", "lag_days", "max_age_days"}
+            if not required.issubset(spec) or set(spec) - REFERENCE_KEYS:
+                raise ValueError("参考数据必须显式指定 name, path, column, lag_days, max_age_days（可选 positive）")
+            if "positive" in spec and not isinstance(spec["positive"], bool):
+                raise ValueError("positive 必须为布尔值")
+            if not _is_int(spec["lag_days"]) or spec["lag_days"] < 0:
+                raise ValueError("lag_days 必须为非负整数")
+        if not all(isinstance(spec[k], str) and spec[k].strip() for k in ("name", "path", "column")):
+            raise ValueError("数据 name, path, column 必须为非空字符串")
+        if spec["name"] in names:
+            raise ValueError(f"数据 name 必须唯一：{spec['name']}")
         names.add(spec["name"])
-        if spec["max_age_days"] < 0 or spec.get("lag_days", 0) < 0:
-            raise ValueError("延迟和有效期不能为负")
-        if "interpolat" in spec["path"].lower() or Path(spec["path"]).stem in {
-            "hog_weekly_daily", "hog_weekly_corn_futures_ratio_daily"
-        }:
-            raise ValueError("不能使用包含未来端点的插值数据")
-    for spec in config["references"]:
-        if "lag_days" not in spec:
-            raise ValueError("参考数据必须显式指定 lag_days；未知发布时间建议至少7天并做敏感性测试")
-    for key in ("horizon_sessions", "min_train_weeks", "refit_weeks", "iterations", "depth"):
-        if not isinstance(config[key], int) or isinstance(config[key], bool) or config[key] < 1:
-            raise ValueError(f"{key} 必须为正整数")
-    if config["min_train_weeks"] < 26 or config["depth"] > 6:
-        raise ValueError("至少26个训练周，树深不得超过6")
+        if not _is_int(spec["max_age_days"]) or spec["max_age_days"] < 0:
+            raise ValueError("max_age_days 必须为非负整数")
+        if is_ref and spec["max_age_days"] < spec["lag_days"]:
+            raise ValueError(f"{spec['name']}: max_age_days 不能小于 lag_days")
+        if "interpolat" in spec["path"].lower() or Path(spec["path"]).stem in BLOCKED_STEMS:
+            raise ValueError("不能使用包含未来端点的插值数据或已废弃序列")
+
+    wf = config["walk_forward"]
+    if not isinstance(wf, dict) or set(wf) != WALK_FORWARD_KEYS:
+        raise ValueError(f"walk_forward 字段必须严格为 {sorted(WALK_FORWARD_KEYS)}")
+    for key in WALK_FORWARD_KEYS:
+        if not _is_int(wf[key]) or wf[key] < 1:
+            raise ValueError(f"walk_forward.{key} 必须为正整数")
+    if wf["min_train_weeks"] < 26:
+        raise ValueError("walk_forward.min_train_weeks 至少为 26 周")
+    if wf["validation_days"] < 365:
+        raise ValueError("walk_forward.validation_days 至少为 365 天，以保证至少一年内层验证")
+    if not 8 <= wf["search_candidates"] <= 128:
+        raise ValueError("walk_forward.search_candidates 必须位于 [8, 128]")
+
     e = config["execution"]
-    if e["frequency"] not in ("daily", "weekly", "monthly"):
-        raise ValueError("frequency 必须为 daily、weekly 或 monthly")
-    if e.get("base_period", "execution") not in ("trading_day", "execution"):
-        raise ValueError("base_period 必须为 trading_day 或 execution")
-    if e.get("execution_mode", "target_weight") not in ("target_weight", "continuous_dca"):
-        raise ValueError("execution_mode 必须为 target_weight 或 continuous_dca")
-    if not 0 < e.get("dca_tilt_band", .05) <= 1:
-        raise ValueError("dca_tilt_band必须位于(0,1]")
+    if not isinstance(e, dict):
+        raise ValueError("execution 必须为对象")
+    if {"base", "base_period", "frequency", "execution_mode", "initial_cash", "initial_equity"} & set(e):
+        raise ValueError("base 已统一固定为 1 元/交易日 标准，不再支持自定义 base、频率、期初资金或旧执行模式")
+    if set(e) != EXECUTION_KEYS:
+        raise ValueError(f"execution 字段必须严格为 {sorted(EXECUTION_KEYS)}")
     for key, value in e.items():
-        if key not in ("frequency", "base_period", "execution_mode") and (not math.isfinite(value) or value < 0):
+        if not _is_number(value) or value < 0:
             raise ValueError(f"execution.{key} 必须为非负有限数")
-    if e["base"] <= 0 or not 0 <= e["neutral_weight"] <= e["max_weight"] <= 1:
-        raise ValueError("base 必须为正，仓位须满足 0 <= neutral <= max <= 1")
-    if not 0 < e["max_trade_fraction"] <= 1 or not 0 <= e["fee_rate"] < 1 or e["deadband"] > 1:
-        raise ValueError("调仓比例、费率或 deadband 超出范围")
-    if not math.isfinite(config["cash_annual_rate"]) or not 0 <= config["cash_annual_rate"] <= 1:
-        raise ValueError("现金年利率必须位于[0,1]，为假设而非保证收益")
-    if config.get("objective", "maximize_xirr") != "maximize_xirr":
-        raise ValueError("新训练仅支持maximize_xirr策略目标")
-    candidates = config.get("policy_search_candidates", 48)
-    if isinstance(candidates, bool) or not isinstance(candidates, int) or not 8 <= candidates <= 128:
-        raise ValueError("policy_search_candidates必须为8至128的整数")
-    if not 0 <= e.get("min_weight", 0.1) < e["max_weight"]:
-        raise ValueError("最小仓位必须小于最大仓位")
-    for key, default in (("max_cash_buy_fraction", 0.25), ("max_holding_sell_fraction", 0.1)):
-        if not 0 < e.get(key, default) < 1:
-            raise ValueError(f"{key}必须严格介于0与1之间，禁止单次全买/全卖")
-    for key, default in (("max_buy_base_multiple", 2.0), ("max_sell_base_multiple", 1.0)):
-        if not 0 < e.get(key, default) <= 5:
-            raise ValueError(f"{key}必须位于(0,5]")
+    if not (0 <= e["min_weight"] <= e["neutral_weight"] <= e["max_weight"] <= 1 and e["min_weight"] < e["max_weight"]):
+        raise ValueError("仓位须满足 0 <= min_weight <= neutral_weight <= max_weight <= 1 且 min_weight < max_weight")
+    if not 0 < e["tilt_band"] <= 1:
+        raise ValueError("execution.tilt_band 必须位于 (0, 1]")
+    for key in ("max_buy_multiple", "max_sell_multiple"):
+        if not 0 < e[key] <= 5:
+            raise ValueError(f"execution.{key} 必须位于 (0, 5]")
+    for key in ("max_cash_buy_fraction", "max_holding_sell_fraction"):
+        if not 0 < e[key] < 1:
+            raise ValueError(f"execution.{key} 必须严格介于 0 与 1 之间，禁止单次全买或全卖")
+    if not 0 < e["max_trade_fraction"] <= 1:
+        raise ValueError("execution.max_trade_fraction 必须位于 (0, 1]")
+    if not 0 <= e["fee_rate"] < 1:
+        raise ValueError("execution.fee_rate 必须位于 [0, 1)")
+    if not 0 <= e["cash_annual_rate"] <= 1:
+        raise ValueError("execution.cash_annual_rate 必须位于 [0, 1]")
 
 
 def resolve(root, path):
