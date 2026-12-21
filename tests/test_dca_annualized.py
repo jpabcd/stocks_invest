@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 
 from dca_model.config import load_config, validate_config
+from dca_model.objective import VALUE_OBJECTIVE
 from dca_model.policy import fit_policy, policy_weights
 from dca_model.portfolio import execution_schedule, order, simulate
 from dca_model.returns import funded_xirr
@@ -129,7 +130,7 @@ def test_policy_selection_and_validation_precedes_cutoff(config, constrained):
     dataset = policy_dataset()
     cutoff = dataset["prices"].index[-1] + pd.Timedelta(days=1)
     policy = fit_policy(dataset, config, cutoff, constrained=constrained)
-    assert policy["objective"] == ("maximize_wealth_under_fixed_dca_drawdown" if constrained else "maximize_xirr")
+    assert policy["objective"] == (VALUE_OBJECTIVE if constrained else "maximize_xirr")
     assert policy["status"] == "optimized"
     assert policy["audit"]["train_end"] < policy["audit"]["validation_start"]
     assert pd.Timestamp(policy["audit"]["validation_end"]) < cutoff
@@ -140,9 +141,16 @@ def test_policy_selection_and_validation_precedes_cutoff(config, constrained):
     assert policy["mean"] == pytest.approx(dataset["features"].loc[:train_end].mean().tolist())
     if constrained:
         audit = policy["audit"]
-        for prefix in ("train", "validation"):
-            assert audit[f"{prefix}_max_drawdown"] <= audit[f"{prefix}_fixed_max_drawdown"] + 1e-12
-        assert audit["validation_excess_wealth"] > 0
+        purge = audit["purge_days"]
+        assert purge == config["objective"]["horizon"] + config["objective"]["entry_lag"]
+        gap_dates = dataset["prices"].index[
+            (dataset["prices"].index > train_end)
+            & (dataset["prices"].index < pd.Timestamp(audit["validation_start"]))
+        ]
+        assert len(gap_dates) >= purge
+        assert audit["validation_utility"] > 0
+        assert audit["train_mature_days"] >= 20
+        assert audit["validation_mature_days"] >= 20
 
 
 def test_flat_fee_free_market_falls_back_without_strict_wealth_gain(config):
@@ -155,27 +163,41 @@ def test_flat_fee_free_market_falls_back_without_strict_wealth_gain(config):
     assert policy["audit"]["validation_excess_wealth"] == 0
 
 
-def test_validation_rejects_highest_wealth_candidate_above_drawdown_limit(config, monkeypatch):
+def test_validation_falls_back_when_all_value_scores_are_negative(config, monkeypatch):
     dataset = policy_dataset()
-    validation_start = dataset["prices"].index[-1] - pd.Timedelta(days=380)
 
-    def simulate_candidate(prices, signals, settings, fixed=False, **kwargs):
-        if fixed:
-            wealth, drawdown = 100.0, 0.20
-        elif signals.mean() > 0.60:
-            wealth, drawdown = 130.0, 0.25 if prices.index[0] >= validation_start else 0.20
-        else:
-            wealth, drawdown = 110.0, 0.20
-        return None, {"final_wealth": wealth, "max_drawdown": drawdown, "xirr": 0.0}
+    def negative_values(prices, **kwargs):
+        return pd.DataFrame(
+            {"r_harm": -0.05, "ui_down": 0.1, "ui_up": 0.1, "V_buy": -0.1, "V_sell": -0.1},
+            index=prices.index,
+        )
 
-    monkeypatch.setattr("dca_model.policy.simulate", simulate_candidate)
+    monkeypatch.setattr("dca_model.policy.calc_dca_value", negative_values)
     cutoff = dataset["prices"].index[-1] + pd.Timedelta(days=1)
     policy = fit_policy(dataset, config, cutoff)
-    legacy = fit_policy(dataset, config, cutoff, constrained=False)
-    assert policy["status"] == "optimized"
-    assert policy["audit"]["validation_excess_wealth"] == 10.0
-    mask = dataset["features"].index >= validation_start
-    assert policy_weights(legacy, dataset["features"].loc[mask]).mean() > 0.60
+    assert policy["status"] == "fixed_dca_fallback"
+    assert policy["execution_mode"] == "fixed_dca"
+    assert policy["audit"]["validation_utility"] == 0.0
+    assert policy["audit"]["validation_excess_wealth"] == 0
+
+
+def test_inner_train_cannot_see_validation_prices_due_to_purge(config):
+    dataset = policy_dataset()
+    cutoff = dataset["prices"].index[-1] + pd.Timedelta(days=1)
+    first = fit_policy(dataset, config, cutoff)
+    val_start = pd.Timestamp(first["audit"]["validation_start"])
+    mutated = {
+        "prices": dataset["prices"].copy(),
+        "features": dataset["features"].copy(),
+        "eligible": dataset["eligible"].copy(),
+    }
+    mutated["prices"].loc[val_start:] *= 5.0
+    mutated["features"].loc[val_start:] += 50.0
+    second = fit_policy(mutated, config, cutoff)
+    assert first["mean"] == second["mean"]
+    assert first["scale"] == second["scale"]
+    assert first["audit"]["train_end"] == second["audit"]["train_end"]
+    assert first["audit"]["train_mature_days"] == second["audit"]["train_mature_days"]
 
 
 def test_policy_optimization_cannot_see_outer_future_prices_or_features(config):

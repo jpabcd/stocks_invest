@@ -1,4 +1,4 @@
-"""命令行：python -m price_forecast --end-date 2025-12-10"""
+"""命令行：python -m tools.price_forecast --end-date 2025-12-10"""
 
 import argparse
 import json
@@ -9,8 +9,8 @@ from .report import render
 
 
 def main(argv=None):
-    root = Path(__file__).resolve().parents[1]
-    parser = argparse.ArgumentParser(prog="price_forecast", description="价格走势范围预测与截止日复盘")
+    root = Path(__file__).resolve().parents[2]
+    parser = argparse.ArgumentParser(prog="tools.price_forecast", description="价格走势范围预测与截止日复盘")
     parser.add_argument("--csv", default=str(root / "reports" / "livestock.csv"), help="含 date 列的价格 CSV")
     parser.add_argument("--column", default="value")
     parser.add_argument("--end-date", help="假装今天是这一天；之后的数据只用于事后对照。默认取最新一天")

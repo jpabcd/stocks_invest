@@ -5,10 +5,14 @@ import json
 import math
 from pathlib import Path
 
+from .objective import DEFAULT_OBJECTIVE
+
 
 DAILY_BASE = 1.0
 
 TOP_KEYS = {"target", "references", "walk_forward", "execution", "output_dir"}
+OPTIONAL_TOP_KEYS = {"objective"}
+OBJECTIVE_KEYS = {"horizon", "lam_buy", "lam_sell", "entry_lag", "back_weighted"}
 TARGET_KEYS = {"name", "path", "column", "max_age_days"}
 REFERENCE_KEYS = {"name", "path", "column", "lag_days", "max_age_days", "positive"}
 WALK_FORWARD_KEYS = {"min_train_weeks", "refit_weeks", "validation_days", "search_candidates"}
@@ -40,9 +44,9 @@ def validate_config(config):
     if not isinstance(config, dict):
         raise ValueError("配置必须为 JSON 对象")
     missing_top = TOP_KEYS - set(config)
-    extra_top = set(config) - TOP_KEYS
+    extra_top = set(config) - TOP_KEYS - OPTIONAL_TOP_KEYS
     if missing_top or extra_top:
-        raise ValueError(f"顶层配置字段必须严格为 {sorted(TOP_KEYS)}；缺少={sorted(missing_top)}，多余={sorted(extra_top)}")
+        raise ValueError(f"顶层配置字段必须为 {sorted(TOP_KEYS)}（可选 {sorted(OPTIONAL_TOP_KEYS)}）；缺少={sorted(missing_top)}，多余={sorted(extra_top)}")
     if not isinstance(config["output_dir"], str) or not config["output_dir"].strip():
         raise ValueError("output_dir 必须为非空字符串")
     if not isinstance(config["target"], dict) or set(config["target"]) != TARGET_KEYS:
@@ -115,9 +119,32 @@ def validate_config(config):
     if not 0 <= e["cash_annual_rate"] <= 1:
         raise ValueError("execution.cash_annual_rate 必须位于 [0, 1]")
 
+    if "objective" in config:
+        obj = config["objective"]
+        if not isinstance(obj, dict):
+            raise ValueError("objective 必须为 JSON 对象")
+        extra_obj = set(obj) - OBJECTIVE_KEYS
+        if extra_obj:
+            raise ValueError(f"objective 仅支持字段 {sorted(OBJECTIVE_KEYS)}；多余={sorted(extra_obj)}")
+        if "horizon" in obj and (not _is_int(obj["horizon"]) or not 1 <= obj["horizon"] <= 1500):
+            raise ValueError("objective.horizon 必须为位于 [1, 1500] 的整数")
+        for key in ("lam_buy", "lam_sell"):
+            if key in obj and (not _is_number(obj[key]) or not 0 <= obj[key] <= 10):
+                raise ValueError(f"objective.{key} 必须位于 [0, 10]")
+        if "entry_lag" in obj and (not _is_int(obj["entry_lag"]) or not 0 <= obj["entry_lag"] <= 10):
+            raise ValueError("objective.entry_lag 必须为位于 [0, 10] 的整数")
+        if "back_weighted" in obj and not isinstance(obj["back_weighted"], bool):
+            raise ValueError("objective.back_weighted 必须为布尔值")
+
 
 def resolve(root, path):
     return (Path(root) / path).resolve()
+
+
+def objective_config(config):
+    result = copy.deepcopy(DEFAULT_OBJECTIVE)
+    result.update(config.get("objective", {}))
+    return result
 
 
 def execution_config(config, **overrides):

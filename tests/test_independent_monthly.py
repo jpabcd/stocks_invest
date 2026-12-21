@@ -1,8 +1,8 @@
 from datetime import date
 from decimal import Decimal
 
-from independent_dca.candidate import amount
-from independent_dca.review import FEE, UNIT, replay
+from tools.independent_dca.candidate import amount
+from tools.independent_dca.review import FEE, UNIT, replay
 import pytest
 
 

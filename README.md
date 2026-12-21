@@ -11,16 +11,24 @@
 - **核心策略清晰聚焦**：同一 X/Y 和入金日历下比较**回撤约束策略、纯 XIRR 选参、1 元/天固定定投**。主动策略仅在验证段优于固定定投且不扩大净值回撤时采用；1 / 3 / 6 / 12 个月反事实仅作事后诊断。
 - 训练与预测在后台运行，与数据更新互斥，不联网采集、不自动交易。细节见 [dca_model/README.md](dca_model/README.md)。
 
-## 走势范围预测（试验）
+## 辅助工具集（`tools/`）
 
-`price_forecast` 是独立于定投模型的试验模块：只用目标价格自身，把价格换成按近期波动缩放的涨跌幅，逐日预测下一天、接回序列再预测下一天，重复 1000 次得到一片可能的走势范围；同时给出直接预测 5/20/60 个交易日的结果，并与“明天等于今天”的基准滚动比较。
+独立于主看板与主力定投模型的辅助/试验 app 统一放在 [tools/README.md](tools/README.md)，每个 app 各自一个目录，在仓库根目录通过 `python -m tools.<app名称>` 运行：
 
 ```powershell
-python -m price_forecast                        # 截止到最新一天
-python -m price_forecast --end-date 2026-06-10  # 假装今天是这一天，之后的真实行情只用于对照
+# 目标函数（V_buy / V_sell）交互式可视化检验（输出 reports/objective_check_<标的>.html）
+.\.env\Scripts\python.exe -m tools.objective_check --open
+.\.env\Scripts\python.exe -m tools.objective_check --csv reports/csi300.csv --open
+
+# 走势范围预测试验（原 price_forecast，输出 reports/price_forecast_<截止日>.html）
+.\.env\Scripts\python.exe -m tools.price_forecast                        # 截止到最新一天
+.\.env\Scripts\python.exe -m tools.price_forecast --end-date 2026-06-10  # 假装今天是这一天，之后的真实行情只用于对照
+
+# 独立月度定投规则对照（原 independent_dca）
+.\.env\Scripts\python.exe -m tools.independent_dca.review
 ```
 
-报告写入 `reports/price_forecast_<截止日>.html`。截止日之后的数据在建模前即被切掉。2026-12-10 的实测中，直接预测在 5、20、60 个交易日上与基准的差异都在偶然范围内；逐步递推在 5、20 个交易日上同样如此，在 60 个交易日上明显差于基准。即没有证据表明它能预测养殖业指数的走势，请勿据此择时。这项检验每 20 个交易日才取一次样，只能发现很强的规律，较弱的规律即使存在也检验不出来。
+`tools/price_forecast` 只用目标价格自身，把价格换成按近期波动缩放的涨跌幅，逐日预测下一天、接回序列再预测下一天，重复 1000 次得到一片可能的走势范围；同时给出直接预测 5/20/60 个交易日的结果，并与“明天等于今天”的基准滚动比较。截止日之后的数据在建模前即被切掉。2026-12-10 的实测中，直接预测在 5、20、60 个交易日上与基准的差异都在偶然范围内；逐步递推在 5、20 个交易日上同样如此，在 60 个交易日上明显差于基准。即没有证据表明它能预测养殖业指数的走势，请勿据此择时。这项检验每 20 个交易日才取一次样，只能发现很强的规律，较弱的规律即使存在也检验不出来。
 
 ## 环境与运行
 

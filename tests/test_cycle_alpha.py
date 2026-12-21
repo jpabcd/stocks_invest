@@ -1,6 +1,6 @@
 from datetime import date, timedelta
 
-from independent_dca.cycle_alpha import score
+from tools.independent_dca.cycle_alpha import score
 
 
 def test_three_cycle_states_and_future_exclusion():

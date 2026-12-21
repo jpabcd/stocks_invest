@@ -5,7 +5,7 @@ from decimal import Decimal
 from pathlib import Path
 
 CN = timezone(timedelta(hours=8))
-REPORTS = Path(__file__).resolve().parents[1] / 'reports'
+REPORTS = Path(__file__).resolve().parents[2] / 'reports'
 
 
 def known_prices(path, asof):

@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from price_forecast.model import run
+from tools.price_forecast.model import run
 
 
 def write(tmp_path, prices, name="p.csv"):

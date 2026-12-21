@@ -12,7 +12,7 @@ import requests
 
 from .alpha import monthly_alpha
 
-SNAP = Path(__file__).resolve().parents[1] / 'data/alpha_snapshots/proxy_months_202611.csv'
+SNAP = Path(__file__).resolve().parents[2] / 'data/alpha_snapshots/proxy_months_202611.csv'
 END = '2026-11-30'
 
 

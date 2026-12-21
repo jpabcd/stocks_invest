@@ -10,9 +10,13 @@
   let runPeriod;
   let targetReady = false;
 
-  const labels = { policy: "回撤约束策略", fixed_dca: "1元/天·固定定投（基准）", pure_xirr: "纯 XIRR 选参（对照）" };
+  const labels = { policy: "价值效用策略", fixed_dca: "1元/天·固定定投（基准）", pure_xirr: "纯 XIRR 选参（对照）" };
   function strategyName(key) {
-    return key === "policy" && details && details.training_objective === "maximize_xirr" ? "纯 XIRR 选参（旧模型）" : labels[key] || key;
+    if (key === "policy" && details) {
+      if (details.training_objective === "maximize_xirr") return "纯 XIRR 选参（旧模型）";
+      if (details.training_objective === "maximize_wealth_under_fixed_dca_drawdown") return "回撤约束策略（旧模型）";
+    }
+    return labels[key] || key;
   }
   const currency = (v, digits = 2) => Number.isFinite(v) ? Number(v).toLocaleString("zh-CN", { minimumFractionDigits: digits, maximumFractionDigits: digits }) : "—";
   const signedCurrency = (v, digits = 2) => Number.isFinite(v) ? (v > 0 ? "+" : "") + currency(v, digits) : "—";
@@ -299,10 +303,11 @@
     el("feature-summary").textContent = "查看全部 " + features.length + " 个训练特征列";
     renderList("feature-columns", features);
     const p = value.metrics.policy, f = value.metrics.fixed_dca, c = value.comparison;
+    const valueObj = value.training_objective === "dca_harmonic_ulcer_utility";
     const constrained = value.training_objective === "maximize_wealth_under_fixed_dca_drawdown";
     const strategyStatus = value.policy_status === "optimized"
-      ? (constrained ? "最终模型通过回撤与超额财富验证" : "已完成 XIRR 优化")
-      : (constrained ? (value.policy_status === "insufficient_history" ? "历史不足，最终模型执行固定定投" : "验证未通过，最终模型执行固定定投")
+      ? (valueObj ? "最终模型通过价值效用验证（含隔离带）" : constrained ? "最终模型通过回撤与超额财富验证" : "已完成 XIRR 优化")
+      : ((valueObj || constrained) ? (value.policy_status === "insufficient_history" ? "历史不足，最终模型执行固定定投" : "验证未通过，最终模型执行固定定投")
         : "历史不足，退回中性分批基线");
     el("model-info").textContent =
       "训练截止 " + value.as_of + " · 样本外区间 " + value.oos_start + " → " + value.oos_end + "（" + value.oos_folds + "折，共入金 " + p.funding_days + " 天 = " + currency(p.contributions) + " 元） · " +

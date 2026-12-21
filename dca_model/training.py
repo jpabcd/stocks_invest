@@ -279,7 +279,7 @@ def predict(model_dir, root, as_of, cash=None, equity=None):
     if not config["references"]:
         warnings.append("此模型未选择任何参考数据，仅使用目标指数自身历史特征；未引入猪价或猪粮比信号。")
     if policy["status"] == "fixed_dca_fallback":
-        warnings.append("内层验证未找到回撤不超过固定定投且期末财富更高的候选，执行固定定投。")
+        warnings.append("内层验证未找到在隔离带后严格跑赢中性基线的候选（加减仓价值效用 ≤ 0），执行固定定投。")
     elif policy["status"] == "insufficient_history" and reference_weight is None:
         warnings.append("内层训练与验证历史不足，执行固定定投。")
     elif policy["status"] == "insufficient_history":

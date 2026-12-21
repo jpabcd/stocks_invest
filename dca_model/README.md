@@ -33,15 +33,19 @@
 - **每条参考序列特征（4 项）**：当前可用值、20 / 65 目标交易日变化、最多 750 目标交易日滚动分位（至少 130 点）。
 - 仅当所有目标特征与所选参考特征均有效时，该交易日标记为 `eligible` 可产生信号。
 
-### 2.3 仓位策略与滚动训练（`dca_model/policy.py`, `training.py`）
+### 2.3 仓位策略、价值目标函数与滚动训练（`dca_model/objective.py`, `policy.py`, `training.py`）
 - **参考仓位映射**：
   $$z_t = \operatorname{clip}\!\left(\frac{x_t - \mu}{\sigma}, -3, 3\right), \quad s_t = \operatorname{clip}(w^\top z_t + b, -12, 12)$$
   $$w^*_t = w_{\min} + (w_{\max} - w_{\min}) \cdot \operatorname{sigmoid}(s_t) \in [w_{\min}, w_{\max}]$$
-- **双层时间隔离滚动寻优**：
+- **主目标函数（对数调和收益 − 双向水下痛感，`dca_harmonic_ulcer_utility`）**：
+  - 在未来窗口 $[t+\delta+1, t+\delta+H]$（默认 $H=120,\ \delta=1$）内，以调和均价计算相对未来等额定投的超额对数收益 $r_t$，以 Ulcer Index 计算双向水下痛感 $\text{UI}_{\text{down}}(t),\ \text{UI}_{\text{up}}(t)$：
+    $$V_{\text{buy}}(t) = r_t - \lambda_b \cdot \text{UI}_{\text{down}}(t), \qquad V_{\text{sell}}(t) = -r_t - 2c - \lambda_s \cdot \text{UI}_{\text{up}}(t)$$
+  - 两式恒满足 $V_{\text{buy}}(t) + V_{\text{sell}}(t) \le 0$（加仓区与减仓区严格互斥）；候选按相对中性仓位 $w_{\text{neutral}}$ 的偏离程度对 $V_{\text{buy}} / V_{\text{sell}}$ 求平均效用排序（中性仓位得分为 `0`）。
+- **双层时间隔离滚动寻优（含 `H + entry_lag` 隔离带）**：
   - 外层每隔 `refit_weeks`（默认 26 周）推进一次滚动折，首折前要求至少 `min_train_weeks`（默认 156 周）有效历史。
   - 每折仅使用严格早于外层测试起点的历史数据，切分为内层训练段与尾部 `validation_days`（默认 380 自然日，训练与验证跨度均须 $\ge 365$ 天）。
-  - 标准化参数 $(\mu, \sigma)$ 仅在内层训练段拟合。训练时先筛掉单位净值最大回撤超过同期固定定投的候选，再按 $\log(W_T/W_T^{\rm DCA})$ 排序，取前 5 名和通过训练筛选的中性候选进入验证。同一入金窗口下该排序与扣费后 XIRR 同序。
-  - 验证时要求净值最大回撤不比同期固定定投更高、扣费后期末财富严格更高。没有候选达标或历史不足时，该折执行固定定投（不卖出，不清仓，买入上次执行以来累积的标准入金）；纯 XIRR 对照沿用原选参和历史不足时的中性策略。回撤约束不是样本外回撤保证。
+  - 训练标签仅在 `split` 之前的价格切片内计算，验证标签仅在 `cutoff` 之前的价格切片内计算，因此训练/验证边界及 `cutoff` 前**自动保留至少 `H + entry_lag` 个交易日的隔离带（Purge）**；成熟样本不足 20 日时退回固定定投。
+  - 标准化参数 $(\mu, \sigma)$ 仅在隔离带之前的内层训练段拟合。训练按平均价值效用排序，取前 5 名和中性候选进入验证；验证效用须严格大于 `1e-12`（即跑赢中性基线），否则该折执行固定定投。纯 XIRR 对照沿用扣费后期末财富选参。
   - 总曲线连续持有账户；逐折诊断独立从零资金、相同价格与入金日历起算，最后一个信号在下一交易日结算（若有），逐折收益不应相加。
 
 ### 2.4 `1 元/天` 持续定投执行层（`dca_model/portfolio.py`）
@@ -82,6 +86,13 @@
     "refit_weeks": 26,
     "validation_days": 380,
     "search_candidates": 48
+  },
+  "objective": {
+    "horizon": 120,
+    "lam_buy": 0.5,
+    "lam_sell": 0.5,
+    "entry_lag": 1,
+    "back_weighted": false
   },
   "execution": {
     "min_weight": 0.1,

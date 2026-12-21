@@ -8,7 +8,7 @@
 
 ### A.1 目的、输入和输出
 
-- **目的**：用历史价格估计未来若干目标交易日的价格分布，并与简单预测比较；不是预测确定价格，更不是保证实际概率或收益。代码在 [`model.py`](../price_forecast/model.py)、[`report.py`](../price_forecast/report.py)。
+- **目的**：用历史价格估计未来若干目标交易日的价格分布，并与简单预测比较；不是预测确定价格，更不是保证实际概率或收益。代码在 [`model.py`](../tools/price_forecast/model.py)、[`report.py`](../tools/price_forecast/report.py)。
 - **输入**：CSV 的 `date` 和一个价格列；默认 [`reports/livestock.csv`](../reports/livestock.csv) 的 `value`，即申万养殖业价格指数。命令行可用 `--csv`、`--column` 指定其他价格序列；当前**不读取成交量、行业、宏观等参考指标**，也不负责复权，输入价格的口径由使用者确认。读入时按日期排序，丢弃无法解析的日期或价格及空值；重复日期、非正值或无穷值会报错。
 - **训练/预测截止**：`--end-date` 截取不晚于该日期的观测；若不是交易日，使用其前最后一个观测。当前没有单独的训练起点参数：使用 CSV 中截止日前的全部历史，至少要求 810 个观测。截止日之后的真实价格仅用于事后对照，不进入此次特征、拟合或截止日前滚动评估。
 - **输出**：逐步递推的中位数和 10%、25%、75%、90% 分位路径（分别组成 80%、50% 区间），直接预测 5、20、60 个交易日的中位数和 10%/90% 分位，以及滚动检验指标、可用时的截止日后真实走势。分位区间来自模型假设下的模拟或历史残差，**并非已验证的实际覆盖概率**。
@@ -43,9 +43,9 @@ $$\min_{b,\beta}\sum_i(y_i-b-\beta^\top(x_i-\bar x))^2+100\|\beta\|_2^2$$
 在仓库根目录的 PowerShell 中：
 
 ```powershell
-.\.env\Scripts\python.exe -m price_forecast
-.\.env\Scripts\python.exe -m price_forecast --end-date 2026-06-10
-.\.env\Scripts\python.exe -m price_forecast --csv .\reports\livestock.csv --column value --horizon 60
+.\.env\Scripts\python.exe -m tools.price_forecast
+.\.env\Scripts\python.exe -m tools.price_forecast --end-date 2026-06-10
+.\.env\Scripts\python.exe -m tools.price_forecast --csv .\reports\livestock.csv --column value --horizon 60
 ```
 
 默认预测 60 个观测，`--horizon` 可设 5～250；输出 `reports\price_forecast_<实际截止日>.html`，可以用 `--output` 指定报告路径。预测模块当前由命令行运行，不自动每日更新或下单，也未接入定投看板。已有报告的数值只代表生成时的数据、截止日和参数，不能当作持续有效的结论。

@@ -6,7 +6,7 @@ from itertools import groupby
 from math import isfinite
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 START, END = '2016-01', '2025-12'
 UNIT, FEE = 10000, .001  # arbitrary unit scale in yuan, not a personal budget
 
